@@ -92,7 +92,7 @@
       show("Your password is changed. Open Buddy Fit and sign in with your email and the new password.");
     } catch (err) {
       btn.disabled = false;
-      show("Couldn't save: " + err.message + " Try the reset again from the app.", true);
+      show("Couldn't save: " + err.message.replace(/\.?$/, ".") + " Try the reset again from the app.", true);
     }
   });
 })();
