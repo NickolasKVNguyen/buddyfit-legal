@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Buddy Fit — Choose a new password</title>
+<style>
+  :root { --bg:#ffffff; --surface:#f6f5f2; --text:#1d1d1f; --muted:#5f5f66; --border:#e2e0da; --accent:#2f6f5e; --bad:#b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#141416; --surface:#1e1e21; --text:#f2f2f4; --muted:#a8a8b0; --border:#33333a; --accent:#7fd3bb; --bad:#ff8a80; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+    font:16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width:440px; margin:0 auto; padding:56px 20px; }
+  h1 { font-size:28px; line-height:1.2; margin:0 0 8px; }
+  p { color:var(--muted); margin:0 0 20px; }
+  label { display:block; font-weight:600; margin:16px 0 6px; }
+  input { width:100%; font:inherit; padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--surface); color:var(--text); }
+  button { width:100%; margin-top:24px; font:inherit; font-weight:600; padding:13px; border:0; border-radius:12px; background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  .msg { margin-top:18px; color:var(--text); }
+  .bad { color:var(--bad); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Choose a new password</h1>
+  <div id="form-wrap">
+    <p>For your Buddy Fit account. Use at least 6 characters.</p>
+    <form id="form">
+      <label for="pw">New password</label>
+      <input id="pw" type="password" autocomplete="new-password" minlength="6" required>
+      <label for="pw2">Type it again</label>
+      <input id="pw2" type="password" autocomplete="new-password" minlength="6" required>
+      <button id="go" type="submit">Save new password</button>
+    </form>
+  </div>
+  <div id="msg" class="msg" role="status"></div>
+</main>
+<script>
+(() => {
+  const SUPABASE_URL = "https://jksxkhrviatjxxwwgxtk.supabase.co";
+  const KEY = "sb_publishable_cfZkRzentAlxYvMbUXY0ow_jzKlj8ms"; // publishable key: public by design, the same one inside the apps
+  const params = new URLSearchParams(location.hash.slice(1));
+  // Drop the token from the address bar right away.
+  history.replaceState(null, "", location.pathname);
+  const token = params.get("access_token");
+  const msg = document.getElementById("msg");
+  const wrap = document.getElementById("form-wrap");
+  function show(text, bad) { msg.textContent = text; msg.className = "msg" + (bad ? " bad" : ""); }
+  if (!token || params.get("type") !== "recovery") {
+    wrap.hidden = true;
+    const why = params.get("error_description");
+    show((why ? why.replace(/\+/g, " ") + ". " : "This reset link has expired or was already used. ") +
+         "Open Buddy Fit, tap Forgot password? again, and use the newest email.", true);
+    return;
+  }
+  document.getElementById("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pw = document.getElementById("pw").value, pw2 = document.getElementById("pw2").value;
+    if (pw.length < 6) return show("Use at least 6 characters.", true);
+    if (pw !== pw2) return show("The two passwords don't match.", true);
+    const btn = document.getElementById("go"); btn.disabled = true; show("Saving…");
+    try {
+      const r = await fetch(SUPABASE_URL + "/auth/v1/user", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "apikey": KEY, "Authorization": "Bearer " + token },
+        body: JSON.stringify({ password: pw })
+      });
+      if (!r.ok) {
+        const body = await r.json().catch(() => ({}));
+        throw new Error(body.msg || body.message || "The link may have expired.");
+      }
+      wrap.hidden = true;
+      show("Your password is changed. Open Buddy Fit and sign in with your email and the new password.");
+    } catch (err) {
+      btn.disabled = false;
+      show("Couldn't save: " + err.message + " Try the reset again from the app.", true);
+    }
+  });
+})();
+</script>
+</body>
+</html>
