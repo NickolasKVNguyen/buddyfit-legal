@@ -45,13 +45,26 @@
   const SUPABASE_URL = "https://jksxkhrviatjxxwwgxtk.supabase.co";
   const KEY = "sb_publishable_cfZkRzentAlxYvMbUXY0ow_jzKlj8ms"; // publishable key: public by design, the same one inside the apps
   const params = new URLSearchParams(location.hash.slice(1));
+  const query = new URLSearchParams(location.search);
   // Drop the token from the address bar right away.
   history.replaceState(null, "", location.pathname);
-  const token = params.get("access_token");
+  let token = params.get("access_token");
+  const tokenHash = query.get("token_hash");
   const msg = document.getElementById("msg");
   const wrap = document.getElementById("form-wrap");
   function show(text, bad) { msg.textContent = text; msg.className = "msg" + (bad ? " bad" : ""); }
-  if (!token || params.get("type") !== "recovery") {
+  // Branded emails link here directly with ?token_hash=...&type=recovery; the token is
+  // exchanged only when the person saves, so email scanners that open links can't use it up.
+  async function exchange() {
+    const r = await fetch(SUPABASE_URL + "/auth/v1/verify", {
+      method: "POST", headers: { "Content-Type": "application/json", "apikey": KEY },
+      body: JSON.stringify({ type: "recovery", token_hash: tokenHash })
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok || !body.access_token) throw new Error(body.msg || body.message || "This reset link has expired or was already used.");
+    return body.access_token;
+  }
+  if (!token && !(tokenHash && query.get("type") === "recovery") || (token && params.get("type") !== "recovery")) {
     wrap.hidden = true;
     const why = params.get("error_description");
     show((why ? why.replace(/\+/g, " ") + ". " : "This reset link has expired or was already used. ") +
@@ -65,6 +78,7 @@
     if (pw !== pw2) return show("The two passwords don't match.", true);
     const btn = document.getElementById("go"); btn.disabled = true; show("Saving…");
     try {
+      if (!token) token = await exchange();
       const r = await fetch(SUPABASE_URL + "/auth/v1/user", {
         method: "PUT",
         headers: { "Content-Type": "application/json", "apikey": KEY, "Authorization": "Bearer " + token },
